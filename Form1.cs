@@ -2,12 +2,14 @@ using System;
 using System.Windows.Forms;
 using InventarioApp.Controllers;
 using InventarioApp.Models;
+using System.Linq;
 
 namespace InventarioApp
 {
     public partial class Form1 : Form
     {
         private readonly InsumoController insumoController = new InsumoController();
+        private readonly ErrorProvider errorProvider = new ErrorProvider();
 
         public Form1()
         {
@@ -19,18 +21,51 @@ namespace InventarioApp
             CargarInsumos();
         }
 
-        // ✅ Cargar los insumos al DataGridView
         private void CargarInsumos()
-        {
-            var lista = insumoController.ObtenerInsumos();
-            dgvProductos.DataSource = lista;
-        }
-
-        // ✅ Botón GUARDAR / AGREGAR
-        private void btnGuardar_Click(object sender, EventArgs e)
         {
             try
             {
+                var lista = insumoController.ObtenerInsumos();
+                dgvProductos.DataSource = lista;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("⚠️ Error al cargar los insumos: " + ex.Message);
+            }
+        }
+
+        private bool ValidarCampos()
+        {
+            bool valido = true;
+            errorProvider.Clear();
+
+            if (string.IsNullOrWhiteSpace(txtNombre.Text))
+            {
+                errorProvider.SetError(txtNombre, "El nombre no puede estar vacío");
+                valido = false;
+            }
+
+            if (string.IsNullOrWhiteSpace(txtCantidad.Text) || !decimal.TryParse(txtCantidad.Text, out _))
+            {
+                errorProvider.SetError(txtCantidad, "Ingrese una cantidad válida");
+                valido = false;
+            }
+
+            if (string.IsNullOrWhiteSpace(txtPrecio.Text) || !decimal.TryParse(txtPrecio.Text, out _))
+            {
+                errorProvider.SetError(txtPrecio, "Ingrese una cantidad mínima válida");
+                valido = false;
+            }
+
+            return valido;
+        }
+
+        private void btnAgregar_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                if (!ValidarCampos()) return;
+
                 var insumo = new Insumo
                 {
                     Nombre = txtNombre.Text,
@@ -39,7 +74,7 @@ namespace InventarioApp
                 };
 
                 insumoController.InsertarInsumo(insumo);
-                MessageBox.Show("✅ Insumo guardado correctamente.");
+                MessageBox.Show("✅ Insumo agregado correctamente.");
                 CargarInsumos();
                 LimpiarCampos();
             }
@@ -49,11 +84,18 @@ namespace InventarioApp
             }
         }
 
-        // ✅ Botón ACTUALIZAR
         private void btnActualizar_Click(object sender, EventArgs e)
         {
             try
             {
+                if (string.IsNullOrWhiteSpace(txtId.Text))
+                {
+                    MessageBox.Show("⚠️ Selecciona un insumo antes de actualizar.");
+                    return;
+                }
+
+                if (!ValidarCampos()) return;
+
                 var insumo = new Insumo
                 {
                     IdInsumo = int.Parse(txtId.Text),
@@ -73,16 +115,26 @@ namespace InventarioApp
             }
         }
 
-        // ✅ Botón ELIMINAR
         private void btnEliminar_Click(object sender, EventArgs e)
         {
             try
             {
+                if (string.IsNullOrWhiteSpace(txtId.Text))
+                {
+                    MessageBox.Show("⚠️ Selecciona un insumo antes de eliminar.");
+                    return;
+                }
+
                 int id = int.Parse(txtId.Text);
-                insumoController.EliminarInsumo(id);
-                MessageBox.Show("🗑️ Insumo eliminado correctamente.");
-                CargarInsumos();
-                LimpiarCampos();
+                var confirm = MessageBox.Show("¿Seguro que deseas eliminar este insumo?", "Confirmar eliminación", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+
+                if (confirm == DialogResult.Yes)
+                {
+                    insumoController.EliminarInsumo(id);
+                    MessageBox.Show("🗑️ Insumo eliminado correctamente.");
+                    CargarInsumos();
+                    LimpiarCampos();
+                }
             }
             catch (Exception ex)
             {
@@ -90,22 +142,21 @@ namespace InventarioApp
             }
         }
 
-        // ✅ Botón LIMPIAR
         private void btnLimpiar_Click(object sender, EventArgs e)
         {
             LimpiarCampos();
+            errorProvider.Clear();
         }
 
-        // ✅ Método para limpiar los campos
         private void LimpiarCampos()
         {
             txtId.Clear();
             txtNombre.Clear();
             txtPrecio.Clear();
             txtCantidad.Clear();
+            txtBuscar.Clear();
         }
 
-        // ✅ Cuando haces clic en una fila, llena los campos
         private void dgvProductos_CellClick(object sender, DataGridViewCellEventArgs e)
         {
             if (e.RowIndex >= 0)
@@ -115,6 +166,26 @@ namespace InventarioApp
                 txtCantidad.Text = dgvProductos.Rows[e.RowIndex].Cells["CantidadActual"].Value.ToString();
                 txtPrecio.Text = dgvProductos.Rows[e.RowIndex].Cells["CantidadMinima"].Value.ToString();
             }
+        }
+
+        // 🔍 Buscar insumo por nombre
+        private void btnBuscar_Click(object sender, EventArgs e)
+        {
+            string texto = txtBuscar.Text.Trim();
+
+            if (string.IsNullOrEmpty(texto))
+            {
+                CargarInsumos();
+                return;
+            }
+
+            var lista = insumoController.ObtenerInsumos();
+            var filtrada = lista.Where(i => i.Nombre.ToLower().Contains(texto.ToLower())).ToList();
+
+            dgvProductos.DataSource = filtrada;
+
+            if (filtrada.Count == 0)
+                MessageBox.Show("No se encontraron resultados.");
         }
     }
 }
